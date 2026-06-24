@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Analytics App (Converted Source)</title>
+</head>
+<body>
+<h1>YouTube Analytics JSX Source</h1>
+<p>This HTML file contains the uploaded JSX source code.</p>
+<pre>import { useState, useCallback } from "react";
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ScatterChart, Scatter, Cell } from "recharts";
+
+const API_BASE = "https://www.googleapis.com/youtube/v3";
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAYS_BN = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
+const HOURS = Array.from({ length: 24 }, (_, i) =&gt; `${i}:00`);
+
+function formatNum(n) {
+  if (n &gt;= 1000000) return (n / 1000000).toFixed(1) + "M";
+  if (n &gt;= 1000) return (n / 1000).toFixed(1) + "K";
+  return n?.toString() || "0";
+}
+
+function StatCard({ label, value, sub, color }) {
+  return (
+    &lt;div style={{
+      background: "#0f0f0f",
+      border: `1px solid ${color}33`,
+      borderRadius: 12,
+      padding: "16px 20px",
+      flex: 1,
+      minWidth: 140,
+    }}&gt;
+      &lt;div style={{ color: "#888", fontSize: 12, marginBottom: 4 }}&gt;{label}&lt;/div&gt;
+      &lt;div style={{ color, fontSize: 24, fontWeight: 700 }}&gt;{value}&lt;/div&gt;
+      {sub &amp;&amp; &lt;div style={{ color: "#555", fontSize: 11, marginTop: 4 }}&gt;{sub}&lt;/div&gt;}
+    &lt;/div&gt;
+  );
+}
+
+export default function App() {
+  const [apiKey, setApiKey] = useState("");
+  const [channelInput, setChannelInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [channelData, setChannelData] = useState(null);
+  const [videos, setVideos] = useState([]);
+  const [step, setStep] = useState("input"); // input | result
+
+  const fetchAll = useCallback(async () =&gt; {
+    if (!apiKey.trim() || !channelInput.trim()) {
+      setError("API Key এবং Channel URL/ID দুটোই দিন।");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      // Resolve channel ID
+      let channelId = channelInput.trim();
+      if (channelId.includes("youtube.com")) {
+        const match = channelId.match(/(?:channel\/|@)([\w-]+)/);
+        if (match) channelId = match[1];
+      }
+
+      // Try as handle first if starts with @
+      let channelRes;
+      if (channelId.startsWith("@") || !channelId.startsWith("UC")) {
+        const handle = channelId.startsWith("@") ? channelId.slice(1) : channelId;
+        channelRes = await fetch(`${API_BASE}/channels?part=snippet,statistics&amp;forHandle=${handle}&amp;key=${apiKey}`);
+      } else {
+        channelRes = await fetch(`${API_BASE}/channels?part=snippet,statistics&amp;id=${channelId}&amp;key=${apiKey}`);
+      }
+      const channelJson = await channelRes.json();
+      if (!channelJson.items?.length) throw new Error("Channel খুঁজে পাওয়া যায়নি। Channel ID বা Handle চেক করুন।");
+
+      const ch = channelJson.items[0];
+      setChannelData({ ...ch.snippet, ...ch.statistics, id: ch.id });
+      const realId = ch.id;
+
+      // Fetch uploads playlist
+      const uploadsPlaylist = ch.contentDetails?.relatedPlaylists?.uploads ||
+        (await fetch(`${API_BASE}/channels?part=contentDetails&amp;id=${realId}&amp;key=${apiKey}`)
+          .then(r =&gt; r.json())
+          .then(d =&gt; d.items?.[0]?.contentDetails?.relatedPlaylists?.uploads));
+
+      if (!uploadsPlaylist) throw new Error("Upload playlist পাওয়া যায়নি।");
+
+      // Fetch up to 50 videos
+      const playlistRes = await fetch(`${API_BASE}/playlistItems?part=snippet&amp;playlistId=${uploadsPlaylist}&amp;maxResults=50&amp;key=${apiKey}`);
+      const playlistJson = await playlistRes.json();
+      const videoIds = playlistJson.items?.map(i =&gt; i.snippet.resourceId.videoId) || [];
+
+      if (!videoIds.length) throw new Error("কোনো video পাওয়া যায়নি।");
+
+      // Fetch video stats
+      const statsRes = await fetch(`${API_BASE}/videos?part=statistics,snippet&amp;id=${videoIds.join(",")}&amp;key=${apiKey}`);
+      const statsJson = await statsRes.json();
+
+      const parsed = statsJson.items?.map(v =&gt; ({
+        id: v.id,
+        title: v.snippet.title,
+        publishedAt: v.snippet.publishedAt,
+        thumbnail: v.snippet.thumbnails?.medium?.url,
+        views: parseInt(v.statistics.viewCount || 0),
+        likes: parseInt(v.statistics.likeCount || 0),
+        comments: parseInt(v.statistics.commentCount || 0),
+        dayOfWeek: new Date(v.snippet.publishedAt).getDay(),
+        hour: new Date(v.snippet.publishedAt).getHours(),
+      })) || [];
+
+      setVideos(parsed);
+      setStep("result");
+    } catch (e) {
+      setError(e.message || "কিছু একটা ভুল হয়েছে।");
+    } finally {
+      setLoading(false);
+    }
+  }, [apiKey, channelInput]);
+
+  // Analytics computations
+  const totalViews = videos.reduce((s, v) =&gt; s + v.views, 0);
+  const avgViews = videos.length ? Math.round(totalViews / videos.length) : 0;
+  const totalLikes = videos.reduce((s, v) =&gt; s + v.likes, 0);
+
+  // Best day analysis
+  const dayStats = DAYS.map((d, i) =&gt; {
+    const dayVids = videos.filter(v =&gt; v.dayOfWeek === i);
+    return {
+      day: DAYS_BN[i],
+      avgViews: dayVids.length ? Math.round(dayVids.reduce((s, v) =&gt; s + v.views, 0) / dayVids.length) : 0,
+      count: dayVids.length,
+    };
+  });
+  const bestDay = [...dayStats].sort((a, b) =&gt; b.avgViews - a.avgViews)[0];
+
+  // Best hour analysis
+  const hourStats = Array.from({ length: 24 }, (_, i) =&gt; {
+    const hVids = videos.filter(v =&gt; v.hour === i);
+    return {
+      hour: `${i}:00`,
+      avgViews: hVids.length ? Math.round(hVids.reduce((s, v) =&gt; s + v.views, 0) / hVids.length) : 0,
+      count: hVids.length,
+    };
+  }).filter(h =&gt; h.count &gt; 0);
+  const bestHour = [...hourStats].sort((a, b) =&gt; b.avgViews - a.avgViews)[0];
+
+  // Top &amp; bottom videos
+  const sorted = [...videos].sort((a, b) =&gt; b.views - a.views);
+  const top5 = sorted.slice(0, 5);
+  const bottom5 = sorted.slice(-5).reverse();
+
+  // View prediction (simple moving average of last 10)
+  const recent = [...videos].sort((a, b) =&gt; new Date(b.publishedAt) - new Date(a.publishedAt)).slice(0, 10);
+  const predictedViews = recent.length ? Math.round(recent.reduce((s, v) =&gt; s + v.views, 0) / recent.length * 1.05) : 0;
+
+  // View trend (last 20 videos chronologically)
+  const trend = [...videos]
+    .sort((a, b) =&gt; new Date(a.publishedAt) - new Date(b.publishedAt))
+    .slice(-20)
+    .map((v, i) =&gt; ({ name: `#${i + 1}`, views: v.views, title: v.title.slice(0, 30) }));
+
+  // AI Analysis
+  const [aiAnalysis, setAiAnalysis] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+
+  const getAiAnalysis = async () =&gt; {
+    setAiLoading(true);
+    setAiAnalysis("");
+    try {
+      const prompt = `তুমি একজন YouTube analytics expert। নিচের channel data দেখে বাংলায় বিশ্লেষণ করো:
+
+Channel: ${channelData?.title}
+মোট Videos: ${videos.length}
+মোট Views: ${formatNum(totalViews)}
+গড় Views/Video: ${formatNum(avgViews)}
+Best Upload Day: ${bestDay?.day} (গড় ${formatNum(bestDay?.avgViews)} views)
+Best Upload Hour: ${bestHour?.hour} (গড় ${formatNum(bestHour?.avgViews)} views)
+Predicted next video views: ${formatNum(predictedViews)}
+
+Top 3 Videos:
+${top5.slice(0, 3).map((v, i) =&gt; `${i + 1}. "${v.title}" - ${formatNum(v.views)} views`).join("\n")}
+
+Bottom 3 Videos:
+${bottom5.slice(0, 3).map((v, i) =&gt; `${i + 1}. "${v.title}" - ${formatNum(v.views)} views`).join("\n")}
+
+৩-৫টি পয়েন্টে সহজ বাংলায় বলো:
+1. কেন কিছু video বেশি চলছে
+2. কেন কিছু video কম চলছে  
+3. সবচেয়ে ভালো upload সময়
+4. পরের video তে কী করলে ভালো হবে`;
+
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-6",
+          max_tokens: 1000,
+          messages: [{ role: "user", content: prompt }],
+        }),
+      });
+      const data = await res.json();
+      const text = data.content?.map(c =&gt; c.text || "").join("\n") || "Analysis পাওয়া যায়নি।";
+      setAiAnalysis(text);
+    } catch (e) {
+      setAiAnalysis("AI analysis করতে সমস্যা হয়েছে।");
+    }
+    setAiLoading(false);
+  };
+
+  return (
+    &lt;div style={{
+      minHeight: "100vh",
+      background: "#050505",
+      color: "#fff",
+      fontFamily: "'Segoe UI', sans-serif",
+      padding: "0 0 60px",
+    }}&gt;
+      {/* Header */}
+      &lt;div style={{
+        background: "linear-gradient(135deg, #ff0000 0%, #900 100%)",
+        padding: "24px 32px",
+        display: "flex",
+        alignItems: "center",
+        gap: 16,
+      }}&gt;
+        &lt;div style={{ fontSize: 36 }}&gt;▶&lt;/div&gt;
+        &lt;div&gt;
+          &lt;div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5 }}&gt;YT Channel Analyzer&lt;/div&gt;
+          &lt;div style={{ fontSize: 13, opacity: 0.85 }}&gt;YouTube চ্যানেলের সম্পূর্ণ data analysis&lt;/div&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+
+      &lt;div style={{ maxWidth: 960, margin: "0 auto", padding: "32px 20px" }}&gt;
+
+        {/* Input Section */}
+        &lt;div style={{
+          background: "#111",
+          border: "1px solid #222",
+          borderRadius: 16,
+          padding: 28,
+          marginBottom: 28,
+        }}&gt;
+          &lt;div style={{ fontSize: 16, fontWeight: 700, marginBottom: 20, color: "#ff4444" }}&gt;
+            🔑 API Key ও Channel দিন
+          &lt;/div&gt;
+          &lt;div style={{ display: "flex", flexDirection: "column", gap: 14 }}&gt;
+            &lt;div&gt;
+              &lt;label style={{ fontSize: 12, color: "#888", display: "block", marginBottom: 6 }}&gt;
+                YouTube Data API v3 Key
+                &lt;a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer"
+                  style={{ color: "#ff6666", marginLeft: 8, fontSize: 11 }}&gt;
+                  (Google Console থেকে নিন →)
+                &lt;/a&gt;
+              &lt;/label&gt;
+              &lt;input
+                type="password"
+                value={apiKey}
+                onChange={e =&gt; setApiKey(e.target.value)}
+                placeholder="AIzaSy..."
+                style={{
+                  width: "100%", background: "#0a0a0a", border: "1px solid #333",
+                  borderRadius: 8, padding: "10px 14px", color: "#fff", fontSize: 14, boxSizing: "border-box"
+                }}
+              /&gt;
+            &lt;/div&gt;
+            &lt;div&gt;
+              &lt;label style={{ fontSize: 12, color: "#888", display: "block", marginBottom: 6 }}&gt;
+                Channel URL, Handle (@name) বা Channel ID
+              &lt;/label&gt;
+              &lt;input
+                value={channelInput}
+                onChange={e =&gt; setChannelInput(e.target.value)}
+                placeholder="@channelname অথবা UCxxxxxx অথবা youtube.com/c/name"
+                style={{
+                  width: "100%", background: "#0a0a0a", border: "1px solid #333",
+                  borderRadius: 8, padding: "10px 14px", color: "#fff", fontSize: 14, boxSizing: "border-box"
+                }}
+              /&gt;
+            &lt;/div&gt;
+            {error &amp;&amp; (
+              &lt;div style={{ color: "#ff6666", fontSize: 13, background: "#ff000011", padding: "10px 14px", borderRadius: 8 }}&gt;
+                ⚠️ {error}
+              &lt;/div&gt;
+            )}
+            &lt;button
+              onClick={fetchAll}
+              disabled={loading}
+              style={{
+                background: loading ? "#333" : "linear-gradient(135deg, #ff0000, #cc0000)",
+                border: "none", borderRadius: 10, padding: "12px 24px",
+                color: "#fff", fontSize: 15, fontWeight: 700, cursor: loading ? "default" : "pointer",
+                transition: "opacity 0.2s", alignSelf: "flex-start",
+              }}
+            &gt;
+              {loading ? "⏳ Analyzing..." : "🔍 Analyze করুন"}
+            &lt;/button&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+
+        {step === "result" &amp;&amp; channelData &amp;&amp; (
+          &lt;&gt;
+            {/* Channel Info */}
+            &lt;div style={{
+              background: "#111", border: "1px solid #222", borderRadius: 16,
+              padding: 24, marginBottom: 24, display: "flex", alignItems: "center", gap: 20
+            }}&gt;
+              {channelData.thumbnails?.default?.url &amp;&amp; (
+                &lt;img src={channelData.thumbnails.default.url} alt="" style={{ width: 72, height: 72, borderRadius: "50%", border: "2px solid #ff4444" }} /&gt;
+              )}
+              &lt;div&gt;
+                &lt;div style={{ fontSize: 20, fontWeight: 800 }}&gt;{channelData.title}&lt;/div&gt;
+                &lt;div style={{ color: "#888", fontSize: 13, marginTop: 4 }}&gt;
+                  👥 {formatNum(parseInt(channelData.subscriberCount || 0))} Subscribers &amp;nbsp;·&amp;nbsp;
+                  🎬 {channelData.videoCount} Videos &amp;nbsp;·&amp;nbsp;
+                  👁️ {formatNum(parseInt(channelData.viewCount || 0))} Total Views
+                &lt;/div&gt;
+              &lt;/div&gt;
+            &lt;/div&gt;
+
+            {/* Stat Cards */}
+            &lt;div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginBottom: 24 }}&gt;
+              &lt;StatCard label="গড় Views/Video" value={formatNum(avgViews)} sub="সব video এর average" color="#ff4444" /&gt;
+              &lt;StatCard label="Best Upload Day" value={bestDay?.day || "-"} sub={`গড় ${formatNum(bestDay?.avgViews)} views`} color="#ff8c00" /&gt;
+              &lt;StatCard label="Best Upload Time" value={bestHour?.hour || "-"} sub={`গড় ${formatNum(bestHour?.avgViews)} views`} color="#00cc88" /&gt;
+              &lt;StatCard label="Predicted Views" value={formatNum(predictedViews)} sub="পরের video তে সম্ভাব্য" color="#4488ff" /&gt;
+            &lt;/div&gt;
+
+            {/* View Trend */}
+            &lt;div style={{ background: "#111", border: "1px solid #222", borderRadius: 16, padding: 24, marginBottom: 24 }}&gt;
+              &lt;div style={{ fontSize: 15, fontWeight: 700, marginBottom: 16, color: "#fff" }}&gt;
+                📈 View Trend (সর্বশেষ ২০টি Video)
+              &lt;/div&gt;
+              &lt;ResponsiveContainer width="100%" height={200}&gt;
+                &lt;LineChart data={trend}&gt;
+                  &lt;CartesianGrid strokeDasharray="3 3" stroke="#1a1a1a" /&gt;
+                  &lt;XAxis dataKey="name" stroke="#555" fontSize={11} /&gt;
+                  &lt;YAxis stroke="#555" fontSize={11} tickFormatter={formatNum} /&gt;
+                  &lt;Tooltip
+                    contentStyle={{ background: "#1a1a1a", border: "1px solid #333", borderRadius: 8 }}
+                    formatter={(v, n, p) =&gt; [formatNum(v), "Views"]}
+                    labelFormatter={(l, d) =&gt; d?.[0]?.payload?.title || l}
+                  /&gt;
+                  &lt;Line type="monotone" dataKey="views" stroke="#ff4444" strokeWidth={2.5} dot={{ fill: "#ff4444", r: 3 }} /&gt;
+                &lt;/LineChart&gt;
+              &lt;/ResponsiveContainer&gt;
+            &lt;/div&gt;
+
+            {/* Best Day &amp; Hour */}
+            &lt;div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}&gt;
+              &lt;div style={{ background: "#111", border: "1px solid #222", borderRadius: 16, padding: 24 }}&gt;
+                &lt;div style={{ fontSize: 14, fontWeight: 700, marginBottom: 14, color: "#ff8c00" }}&gt;
+                  📅 কোন দিন Upload করলে বেশি View?
+                &lt;/div&gt;
+                &lt;ResponsiveContainer width="100%" height={180}&gt;
+                  &lt;BarChart data={dayStats}&gt;
+                    &lt;CartesianGrid strokeDasharray="3 3" stroke="#1a1a1a" /&gt;
+                    &lt;XAxis dataKey="day" stroke="#555" fontSize={9} /&gt;
+                    &lt;YAxis stroke="#555" fontSize={9} tickFormatter={formatNum} /&gt;
+                    &lt;Tooltip
+                      contentStyle={{ background: "#1a1a1a", border: "1px solid #333", borderRadius: 8 }}
+                      formatter={v =&gt; [formatNum(v), "গড় Views"]}
+                    /&gt;
+                    &lt;Bar dataKey="avgViews" radius={[4, 4, 0, 0]}&gt;
+                      {dayStats.map((d, i) =&gt; (
+                        &lt;Cell key={i} fill={d.day === bestDay?.day ? "#ff8c00" : "#442200"} /&gt;
+                      ))}
+                    &lt;/Bar&gt;
+                  &lt;/BarChart&gt;
+                &lt;/ResponsiveContainer&gt;
+              &lt;/div&gt;
+
+              &lt;div style={{ background: "#111", border: "1px solid #222", borderRadius: 16, padding: 24 }}&gt;
+                &lt;div style={{ fontSize: 14, fontWeight: 700, marginBottom: 14, color: "#00cc88" }}&gt;
+                  🕐 কোন সময়ে Upload করলে বেশি View?
+                &lt;/div&gt;
+                &lt;ResponsiveContainer width="100%" height={180}&gt;
+                  &lt;BarChart data={hourStats}&gt;
+                    &lt;CartesianGrid strokeDasharray="3 3" stroke="#1a1a1a" /&gt;
+                    &lt;XAxis dataKey="hour" stroke="#555" fontSize={9} /&gt;
+                    &lt;YAxis stroke="#555" fontSize={9} tickFormatter={formatNum} /&gt;
+                    &lt;Tooltip
+                      contentStyle={{ background: "#1a1a1a", border: "1px solid #333", borderRadius: 8 }}
+                      formatter={v =&gt; [formatNum(v), "গড় Views"]}
+                    /&gt;
+                    &lt;Bar dataKey="avgViews" radius={[4, 4, 0, 0]}&gt;
+                      {hourStats.map((h, i) =&gt; (
+                        &lt;Cell key={i} fill={h.hour === bestHour?.hour ? "#00cc88" : "#003322"} /&gt;
+                      ))}
+                    &lt;/Bar&gt;
+                  &lt;/BarChart&gt;
+                &lt;/ResponsiveContainer&gt;
+              &lt;/div&gt;
+            &lt;/div&gt;
+
+            {/* Top &amp; Bottom Videos */}
+            &lt;div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}&gt;
+              {[{ label: "🏆 সবচেয়ে বেশি চলা Videos", data: top5, color: "#ffd700" },
+                { label: "📉 সবচেয়ে কম চলা Videos", data: bottom5, color: "#ff4444" }].map(({ label, data, color }) =&gt; (
+                &lt;div key={label} style={{ background: "#111", border: "1px solid #222", borderRadius: 16, padding: 20 }}&gt;
+                  &lt;div style={{ fontSize: 14, fontWeight: 700, marginBottom: 14, color }}&gt;{label}&lt;/div&gt;
+                  {data.map((v, i) =&gt; (
+                    &lt;div key={v.id} style={{ display: "flex", gap: 10, marginBottom: 12, alignItems: "center" }}&gt;
+                      &lt;div style={{ color, fontWeight: 700, fontSize: 13, minWidth: 20 }}&gt;{i + 1}.&lt;/div&gt;
+                      {v.thumbnail &amp;&amp; &lt;img src={v.thumbnail} alt="" style={{ width: 48, height: 34, borderRadius: 4, objectFit: "cover" }} /&gt;}
+                      &lt;div style={{ flex: 1, minWidth: 0 }}&gt;
+                        &lt;div style={{ fontSize: 12, color: "#ccc", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}&gt;{v.title}&lt;/div&gt;
+                        &lt;div style={{ fontSize: 11, color }}&gt;👁️ {formatNum(v.views)} &amp;nbsp; 👍 {formatNum(v.likes)}&lt;/div&gt;
+                      &lt;/div&gt;
+                    &lt;/div&gt;
+                  ))}
+                &lt;/div&gt;
+              ))}
+            &lt;/div&gt;
+
+            {/* AI Analysis */}
+            &lt;div style={{ background: "#111", border: "1px solid #4488ff44", borderRadius: 16, padding: 24 }}&gt;
+              &lt;div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14, color: "#4488ff" }}&gt;
+                🤖 AI Analysis — কেন কম/বেশি View?
+              &lt;/div&gt;
+              {!aiAnalysis &amp;&amp; (
+                &lt;button
+                  onClick={getAiAnalysis}
+                  disabled={aiLoading}
+                  style={{
+                    background: aiLoading ? "#222" : "linear-gradient(135deg, #4488ff, #2255cc)",
+                    border: "none", borderRadius: 10, padding: "11px 22px",
+                    color: "#fff", fontSize: 14, fontWeight: 700, cursor: aiLoading ? "default" : "pointer",
+                  }}
+                &gt;
+                  {aiLoading ? "⏳ AI বিশ্লেষণ করছে..." : "✨ AI দিয়ে বিশ্লেষণ করুন"}
+                &lt;/button&gt;
+              )}
+              {aiAnalysis &amp;&amp; (
+                &lt;div style={{
+                  background: "#0a0a1a", borderRadius: 10, padding: 18,
+                  color: "#ccc", fontSize: 14, lineHeight: 1.8, whiteSpace: "pre-wrap"
+                }}&gt;
+                  {aiAnalysis}
+                &lt;/div&gt;
+              )}
+            &lt;/div&gt;
+          &lt;/&gt;
+        )}
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+</pre>
+</body>
+</html>

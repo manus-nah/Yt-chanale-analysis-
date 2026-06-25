@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>YT Analytics Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c27;
+    --border: #2a2a3a;
+    --red: #ff0033;
+    --red-glow: rgba(255,0,51,0.15);
+    --red-soft: rgba(255,0,51,0.08);
+    --text: #f0f0f5;
+    --muted: #7a7a9a;
+    --green: #00e676;
+    --yellow: #ffd740;
+    --blue: #448aff;
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-body: 'Inter', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-body); min-height: 100vh; }
+
+  /* Header */
+  .header {
+    background: linear-gradient(135deg, #0d0d14 0%, #13001a 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 20px 32px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .logo {
+    width: 42px; height: 42px; background: var(--red); border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 24px var(--red-glow);
+  }
+  .logo svg { width: 22px; height: 22px; fill: white; }
+  .header-title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; }
+  .header-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+  /* Main layout */
+  .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+  /* API Input Section */
+  .setup-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    margin-bottom: 28px;
+  }
+  .setup-card h2 { font-family: var(--font-display); font-size: 1rem; font-weight: 600; margin-bottom: 16px; color: var(--text); }
+  .input-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .input-group { flex: 1; min-width: 220px; }
+  .input-group label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .input-group input {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; color: var(--text); font-family: var(--font-body);
+    font-size: 0.88rem; outline: none; transition: border 0.2s;
+  }
+  .input-group input:focus { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+  .input-group input::placeholder { color: var(--muted); }
+  .btn-analyze {
+    background: var(--red); color: white; border: none; border-radius: 10px;
+    padding: 12px 28px; font-family: var(--font-display); font-weight: 600;
+    font-size: 0.9rem; cursor: pointer; align-self: flex-end;
+    box-shadow: 0 4px 20px var(--red-glow); transition: transform 0.15s, box-shadow 0.15s;
+    white-space: nowrap;
+  }
+  .btn-analyze:hover { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(255,0,51,0.3); }
+  .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .api-hint { font-size: 0.75rem; color: var(--muted); margin-top: 12px; }
+  .api-hint a { color: var(--red); text-decoration: none; }
+
+  /* Loading */
+  .loading { text-align: center; padding: 60px 20px; display: none; }
+  .spinner {
+    width: 44px; height: 44px; border: 3px solid var(--border);
+    border-top-color: var(--red); border-radius: 50%; margin: 0 auto 16px;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading p { color: var(--muted); font-size: 0.9rem; }
+
+  /* Error */
+  .error-box {
+    background: rgba(255,0,51,0.08); border: 1px solid rgba(255,0,51,0.3);
+    border-radius: 12px; padding: 16px 20px; color: #ff6680; font-size: 0.88rem;
+    display: none; margin-bottom: 20px;
+  }
+
+  /* Channel Info Card */
+  .channel-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px; margin-bottom: 24px;
+    display: none; align-items: center; gap: 20px; flex-wrap: wrap;
+  }
+  .channel-avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 3px solid var(--red); }
+  .channel-info { flex: 1; }
+  .channel-name { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; }
+  .channel-handle { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+  .channel-stats { display: flex; gap: 24px; margin-top: 12px; flex-wrap: wrap; }
+  .channel-stat .val { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; color: var(--red); }
+  .channel-stat .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* Stats Grid */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; display: none; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+  .stat-card .icon { font-size: 1.4rem; margin-bottom: 8px; }
+  .stat-card .val { font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; }
+  .stat-card .lbl { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
+  .stat-card .change { font-size: 0.78rem; margin-top: 6px; font-weight: 500; }
+  .up { color: var(--green); } .down { color: var(--red); }
+
+  /* Analysis Sections */
+  .section { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 20px; display: none; }
+  .section-title { font-family: var(--font-display); font-size: 1rem; font-weight: 600; margin-bottom: 18px; display: flex; align-items: center; gap: 8px; }
+  .section-title span { width: 8px; height: 8px; background: var(--red); border-radius: 50%; display: inline-block; }
+
+  /* Day heatmap */
+  .day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .day-cell { background: var(--surface2); border-radius: 8px; padding: 10px 6px; text-align: center; border: 1px solid var(--border); transition: transform 0.2s; }
+  .day-cell:hover { transform: translateY(-2px); }
+  .day-cell .day-name { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .day-cell .day-val { font-family: var(--font-display); font-size: 1rem; font-weight: 700; margin-top: 4px; }
+  .day-cell .day-count { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+  .day-cell.best { background: rgba(255,0,51,0.12); border-color: rgba(255,0,51,0.4); }
+  .day-cell.best .day-val { color: var(--red); }
+
+  /* Hour chart */
+  .hour-bars { display: flex; gap: 4px; align-items: flex-end; height: 80px; margin-bottom: 8px; }
+  .hour-bar { flex: 1; background: var(--surface2); border-radius: 3px 3px 0 0; min-height: 4px; transition: background 0.2s; cursor: pointer; position: relative; }
+  .hour-bar:hover { background: rgba(255,0,51,0.5); }
+  .hour-bar.best-hour { background: var(--red); }
+  .hour-labels { display: flex; justify-content: space-between; }
+  .hour-label { font-size: 0.65rem; color: var(--muted); }
+
+  /* Video table */
+  .video-table { width: 100%; border-collapse: collapse; }
+  .video-table th { text-align: left; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; padding: 0 0 12px; border-bottom: 1px solid var(--border); }
+  .video-table td { padding: 12px 0; border-bottom: 1px solid rgba(42,42,58,0.5); font-size: 0.85rem; vertical-align: middle; }
+  .video-table tr:last-child td { border-bottom: none; }
+  .video-title { font-weight: 500; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .video-title a { color: var(--text); text-decoration: none; }
+  .video-title a:hover { color: var(--red); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; }
+  .badge-green { background: rgba(0,230,118,0.12); color: var(--green); }
+  .badge-red { background: rgba(255,0,51,0.12); color: #ff6680; }
+  .badge-yellow { background: rgba(255,215,64,0.12); color: var(--yellow); }
+
+  /* Prediction card */
+  .predict-box {
+    background: linear-gradient(135deg, rgba(255,0,51,0.08), rgba(100,0,80,0.08));
+    border: 1px solid rgba(255,0,51,0.2); border-radius: 14px; padding: 20px; margin-top: 20px;
+  }
+  .predict-title { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+  .predict-range { font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; color: var(--red); }
+  .predict-sub { font-size: 0.82rem; color: var(--muted); margin-top: 6px; }
+
+  /* AI insight */
+  .ai-insight { background: var(--surface2); border-left: 3px solid var(--red); border-radius: 0 10px 10px 0; padding: 14px 16px; margin-top: 16px; font-size: 0.85rem; line-height: 1.6; color: #ccc; }
+  .ai-insight strong { color: var(--text); }
+
+  /* Best upload time recommendation */
+  .recommend-box {
+    background: rgba(0,230,118,0.05); border: 1px solid rgba(0,230,118,0.2);
+    border-radius: 14px; padding: 18px; margin-top: 16px;
+    display: flex; gap: 14px; align-items: flex-start;
+  }
+  .recommend-icon { font-size: 1.6rem; }
+  .recommend-text { font-size: 0.88rem; line-height: 1.6; }
+  .recommend-text strong { color: var(--green); display: block; margin-bottom: 4px; font-size: 0.95rem; }
+
+  /* Empty state */
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-state .big-icon { font-size: 3rem; margin-bottom: 12px; }
+  .empty-state p { font-size: 0.9rem; }
+
+  @media (max-width: 600px) {
+    .input-row { flex-direction: column; }
+    .day-grid { grid-template-columns: repeat(4, 1fr); }
+    .channel-stats { gap: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <svg viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-2.75 12 12 0 0 0-7.64 0A4.83 4.83 0 0 1 4.41 6.69 5 5 0 0 0 3 10v1c0 4.42 3.58 8 8 8s8-3.58 8-8v-1a5 5 0 0 0-1.41-3.31zM10 15l-3-3 1.41-1.41L10 12.17l5.59-5.59L17 8l-7 7z"/><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14l-4-4 1.41-1.41L11 13.17l6.59-6.59L19 8l-8 8z"/></svg>
+  </div>
+  <div>
+    <div class="header-title">YT Channel Analyzer</div>
+    <div class="header-sub">Views analysis · Upload timing · View prediction</div>
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="setup-card">
+    <h2>🔑 Channel বিশ্লেষণ শুরু করুন</h2>
+    <div class="input-row">
+      <div class="input-group">
+        <label>YouTube API Key</label>
+        <input type="password" id="apiKey" placeholder="AIzaSy..."/>
+      </div>
+      <div class="input-group">
+        <label>Channel ID বা URL</label>
+        <input type="text" id="channelInput" placeholder="UCxxxxxxx বা youtube.com/c/..."/>
+      </div>
+      <button class="btn-analyze" id="analyzeBtn" onclick="startAnalysis()">বিশ্লেষণ করুন</button>
+    </div>
+    <p class="api-hint">
+      🔗 API Key নেওয়ার জন্য: <a href="https://console.developers.google.com/" target="_blank">Google Console</a> → YouTube Data API v3 enable করুন → Credentials → API Key তৈরি করুন (Free)
+    </p>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p id="loadingText">Channel data লোড হচ্ছে...</p>
+  </div>
+
+  <!-- Channel Card -->
+  <div class="channel-card" id="channelCard">
+    <img class="channel-avatar" id="channelAvatar" src="" alt=""/>
+    <div class="channel-info">
+      <div class="channel-name" id="channelName"></div>
+      <div class="channel-handle" id="channelHandle"></div>
+      <div class="channel-stats">
+        <div class="channel-stat"><div class="val" id="totalSubs"></div><div class="lbl">Subscribers</div></div>
+        <div class="channel-stat"><div class="val" id="totalViews"></div><div class="lbl">মোট Views</div></div>
+        <div class="channel-stat"><div class="val" id="totalVideos"></div><div class="lbl">Videos</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats Grid -->
+  <div class="stats-grid" id="statsGrid">
+    <div class="stat-card">
+      <div class="icon">📊</div>
+      <div class="val" id="avgViews">—</div>
+      <div class="lbl">গড় Views/Video</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon">🔥</div>
+      <div class="val" id="bestVideo">—</div>
+      <div class="lbl">সর্বোচ্চ Views</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon">📅</div>
+      <div class="val" id="bestDay">—</div>
+      <div class="lbl">সেরা Upload দিন</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon">⏰</div>
+      <div class="val" id="bestTime">—</div>
+      <div class="lbl">সেরা Upload সময়</div>
+    </div>
+  </div>
+
+  <!-- Day Analysis -->
+  <div class="section" id="daySection">
+    <div class="section-title"><span></span>কোন দিনে Upload করলে বেশি Views আসে?</div>
+    <div class="day-grid" id="dayGrid"></div>
+    <div class="recommend-box" id="dayRecommend">
+      <div class="recommend-icon">💡</div>
+      <div class="recommend-text" id="dayRecommendText"></div>
+    </div>
+  </div>
+
+  <!-- Hour Analysis -->
+  <div class="section" id="hourSection">
+    <div class="section-title"><span></span>কোন সময়ে Upload করলে ভালো?</div>
+    <div class="hour-bars" id="hourBars"></div>
+    <div class="hour-labels">
+      <span class="hour-label">রাত ১২টা</span>
+      <span class="hour-label">সকাল ৬টা</span>
+      <span class="hour-label">দুপুর ১২টা</span>
+      <span class="hour-label">সন্ধ্যা ৬টা</span>
+      <span class="hour-label">রাত ১১টা</span>
+    </div>
+    <div class="recommend-box" style="margin-top:16px;" id="hourRecommend">
+      <div class="recommend-icon">⏰</div>
+      <div class="recommend-text" id="hourRecommendText"></div>
+    </div>
+  </div>
+
+  <!-- Video Table -->
+  <div class="section" id="videoSection">
+    <div class="section-title"><span></span>সাম্প্রতিক Videos — Performance বিশ্লেষণ</div>
+    <div style="overflow-x:auto;">
+      <table class="video-table">
+        <thead>
+          <tr>
+            <th>Video</th>
+            <th>Upload তারিখ</th>
+            <th>Views</th>
+            <th>Likes</th>
+            <th>Performance</th>
+          </tr>
+        </thead>
+        <tbody id="videoTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Prediction Section -->
+  <div class="section" id="predictSection">
+    <div class="section-title"><span></span>পরের Video তে কত Views আসতে পারে?</div>
+    <div class="predict-box">
+      <div class="predict-title">📈 Predicted View Range (পরবর্তী ভিডিও)</div>
+      <div class="predict-range" id="predictRange">—</div>
+      <div class="predict-sub" id="predictSub"></div>
+    </div>
+    <div class="ai-insight" id="aiInsight"></div>
+  </div>
+
+</div>
+
+<script>
+const DAYS_BN = ['রোববার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
+const DAYS_SHORT = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+function fmt(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return n.toString();
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorBox');
+  el.style.display = 'block'; el.textContent = '⚠️ ' + msg;
+}
+function hideError() { document.getElementById('errorBox').style.display = 'none'; }
+function setLoading(show, text='') {
+  document.getElementById('loading').style.display = show ? 'block' : 'none';
+  if (text) document.getElementById('loadingText').textContent = text;
+}
+
+async function ytFetch(url) {
+  const r = await fetch(url);
+  if (!r.ok) { const d = await r.json(); throw new Error(d.error?.message || 'API Error'); }
+  return r.json();
+}
+
+async function resolveChannelId(input, key) {
+  input = input.trim();
+  // If already looks like channel ID
+  if (/^UC[\w-]{22}$/.test(input)) return input;
+  // Extract from URL
+  const m = input.match(/(?:channel\/)(UC[\w-]{22})/);
+  if (m) return m[1];
+  // Search by username or handle
+  const handle = input.replace(/.*youtube\.com\/@?/, '').replace(/\/$/, '');
+  const d = await ytFetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&q=${encodeURIComponent(handle)}&type=channel&maxResults=1&key=${key}`);
+  if (d.items?.length) return d.items[0].snippet.channelId;
+  throw new Error('Channel খুঁজে পাওয়া গেল না। সরাসরি Channel ID দিন (UCxxxxxxx)');
+}
+
+async function startAnalysis() {
+  hideError();
+  const key = document.getElementById('apiKey').value.trim();
+  const input = document.getElementById('channelInput').value.trim();
+  if (!key) return showError('YouTube API Key দিন');
+  if (!input) return showError('Channel ID বা URL দিন');
+
+  document.getElementById('analyzeBtn').disabled = true;
+  // Hide previous results
+  ['channelCard','statsGrid','daySection','hourSection','videoSection','predictSection']
+    .forEach(id => { const el = document.getElementById(id); el.style.display='none'; });
+
+  try {
+    setLoading(true, 'Channel খুঁজছি...');
+    const channelId = await resolveChannelId(input, key);
+
+    setLoading(true, 'Channel তথ্য লোড হচ্ছে...');
+    const chanData = await ytFetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${channelId}&key=${key}`);
+    if (!chanData.items?.length) throw new Error('Channel পাওয়া যায়নি');
+    const chan = chanData.items[0];
+    const stats = chan.statistics;
+
+    setLoading(true, 'Videos লোড হচ্ছে...');
+    // Get up to 50 recent videos
+    let videos = [];
+    let pageToken = '';
+    for (let i = 0; i < 2; i++) {
+      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&channelId=${channelId}&type=video&order=date&maxResults=50&key=${key}${pageToken ? '&pageToken='+pageToken : ''}`;
+      const d = await ytFetch(url);
+      videos = videos.concat(d.items || []);
+      pageToken = d.nextPageToken || '';
+      if (!pageToken) break;
+    }
+
+    setLoading(true, 'Video statistics লোড হচ্ছে...');
+    const videoIds = videos.map(v => v.id.videoId).filter(Boolean);
+    let videoDetails = [];
+    for (let i = 0; i < videoIds.length; i += 50) {
+      const chunk = videoIds.slice(i, i+50).join(',');
+      const d = await ytFetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics,contentDetails&id=${chunk}&key=${key}`);
+      videoDetails = videoDetails.concat(d.items || []);
+    }
+
+    setLoading(false);
+
+    // Merge data
+    const merged = videos.map(v => {
+      const det = videoDetails.find(d => d.id === v.id.videoId);
+      return {
+        id: v.id.videoId,
+        title: v.snippet.title,
+        publishedAt: new Date(v.snippet.publishedAt),
+        thumbnail: v.snippet.thumbnails?.medium?.url || '',
+        views: parseInt(det?.statistics?.viewCount || 0),
+        likes: parseInt(det?.statistics?.likeCount || 0),
+        comments: parseInt(det?.statistics?.commentCount || 0),
+      };
+    }).filter(v => v.views >= 0);
+
+    renderResults(chan, stats, merged);
+  } catch(e) {
+    setLoading(false);
+    showError(e.message);
+  }
+  document.getElementById('analyzeBtn').disabled = false;
+}
+
+function renderResults(chan, stats, videos) {
+  // Channel card
+  document.getElementById('channelAvatar').src = chan.snippet.thumbnails?.medium?.url || '';
+  document.getElementById('channelName').textContent = chan.snippet.title;
+  document.getElementById('channelHandle').textContent = '@' + (chan.snippet.customUrl || chan.id || '');
+  document.getElementById('totalSubs').textContent = fmt(parseInt(stats.subscriberCount || 0));
+  document.getElementById('totalViews').textContent = fmt(parseInt(stats.viewCount || 0));
+  document.getElementById('totalVideos').textContent = fmt(parseInt(stats.videoCount || 0));
+  document.getElementById('channelCard').style.display = 'flex';
+
+  if (!videos.length) {
+    showError('কোনো public video পাওয়া যায়নি।'); return;
+  }
+
+  const viewCounts = videos.map(v => v.views);
+  const avgViews = Math.round(viewCounts.reduce((a,b)=>a+b,0)/viewCounts.length);
+  const maxViews = Math.max(...viewCounts);
+
+  // Day analysis
+  const dayStats = Array(7).fill(null).map(() => ({ total: 0, count: 0 }));
+  videos.forEach(v => {
+    const d = v.publishedAt.getDay();
+    dayStats[d].total += v.views;
+    dayStats[d].count++;
+  });
+  const dayAvg = dayStats.map(d => d.count ? Math.round(d.total/d.count) : 0);
+  const bestDayIdx = dayAvg.indexOf(Math.max(...dayAvg));
+
+  // Hour analysis
+  const hourStats = Array(24).fill(null).map(() => ({ total: 0, count: 0 }));
+  videos.forEach(v => {
+    const h = v.publishedAt.getHours();
+    hourStats[h].total += v.views;
+    hourStats[h].count++;
+  });
+  const hourAvg = hourStats.map(h => h.count ? Math.round(h.total/h.count) : 0);
+  const bestHourIdx = hourAvg.indexOf(Math.max(...hourAvg));
+  const bestHourLabel = bestHourIdx === 0 ? 'রাত ১২টা' : bestHourIdx < 6 ? `রাত ${bestHourIdx}টা` : bestHourIdx < 12 ? `সকাল ${bestHourIdx}টা` : bestHourIdx === 12 ? 'দুপুর ১২টা' : bestHourIdx < 18 ? `বিকাল ${bestHourIdx}টা` : bestHourIdx < 21 ? `সন্ধ্যা ${bestHourIdx}টা` : `রাত ${bestHourIdx}টা`;
+
+  // Stats grid
+  document.getElementById('avgViews').textContent = fmt(avgViews);
+  document.getElementById('bestVideo').textContent = fmt(maxViews);
+  document.getElementById('bestDay').textContent = DAYS_BN[bestDayIdx];
+  document.getElementById('bestTime').textContent = bestHourLabel;
+  document.getElementById('statsGrid').style.display = 'grid';
+
+  // Day grid
+  const maxDayAvg = Math.max(...dayAvg);
+  const dayGridEl = document.getElementById('dayGrid');
+  dayGridEl.innerHTML = '';
+  dayAvg.forEach((avg, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'day-cell' + (i === bestDayIdx ? ' best' : '');
+    cell.innerHTML = `<div class="day-name">${DAYS_SHORT[i]}</div><div class="day-val">${fmt(avg)}</div><div class="day-count">${dayStats[i].count} video</div>`;
+    dayGridEl.appendChild(cell);
+  });
+  document.getElementById('dayRecommendText').innerHTML = `<strong>✅ সেরা দিন: ${DAYS_BN[bestDayIdx]}</strong>আপনার channel-এ ${DAYS_BN[bestDayIdx]}-তে upload করা videos গড়ে ${fmt(maxDayAvg)} views পায় — যা অন্য দিনের তুলনায় সবচেয়ে বেশি।`;
+  document.getElementById('daySection').style.display = 'block';
+
+  // Hour bars
+  const maxHourAvg = Math.max(...hourAvg) || 1;
+  const hourBarsEl = document.getElementById('hourBars');
+  hourBarsEl.innerHTML = '';
+  hourAvg.forEach((avg, i) => {
+    const bar = document.createElement('div');
+    bar.className = 'hour-bar' + (i === bestHourIdx ? ' best-hour' : '');
+    bar.style.height = Math.max(4, Math.round((avg/maxHourAvg)*80)) + 'px';
+    bar.title = `${i}:00 — গড় ${fmt(avg)} views`;
+    hourBarsEl.appendChild(bar);
+  });
+  document.getElementById('hourRecommendText').innerHTML = `<strong>⏰ সেরা সময়: ${bestHourLabel} (${bestHourIdx}:00)</strong>এই সময়ে upload করলে আপনার videos সবচেয়ে বেশি দেখা যায়।`;
+  document.getElementById('hourSection').style.display = 'block';
+
+  // Video table (top 15)
+  const sorted = [...videos].sort((a,b) => b.publishedAt - a.publishedAt).slice(0, 15);
+  const tableBody = document.getElementById('videoTable');
+  tableBody.innerHTML = '';
+  sorted.forEach(v => {
+    const ratio = v.views / avgViews;
+    const badge = ratio >= 1.5 ? `<span class="badge badge-green">🔥 ভালো</span>` : ratio < 0.5 ? `<span class="badge badge-red">📉 কম</span>` : `<span class="badge badge-yellow">⚡ ঠিকঠাক</span>`;
+    const dateStr = v.publishedAt.toLocaleDateString('bn-BD', {day:'2-digit', month:'short', year:'numeric'});
+    tableBody.innerHTML += `<tr>
+      <td class="video-title"><a href="https://youtube.com/watch?v=${v.id}" target="_blank">${v.title}</a></td>
+      <td style="color:var(--muted);white-space:nowrap;">${dateStr}</td>
+      <td style="font-family:var(--font-display);font-weight:600;">${fmt(v.views)}</td>
+      <td style="color:var(--muted);">${fmt(v.likes)}</td>
+      <td>${badge}</td>
+    </tr>`;
+  });
+  document.getElementById('videoSection').style.display = 'block';
+
+  // Prediction
+  // Simple weighted average: recent videos weighted more
+  const recentVideos = videos.slice(0, Math.min(10, videos.length));
+  const weights = recentVideos.map((_, i) => recentVideos.length - i);
+  const weightSum = weights.reduce((a,b)=>a+b,0);
+  const weightedAvg = Math.round(recentVideos.reduce((sum, v, i) => sum + v.views * weights[i], 0) / weightSum);
+  const low = Math.round(weightedAvg * 0.65);
+  const high = Math.round(weightedAvg * 1.45);
+
+  document.getElementById('predictRange').textContent = `${fmt(low)} – ${fmt(high)} Views`;
+  document.getElementById('predictSub').textContent = `সাম্প্রতিক ${recentVideos.length}টি video-র weighted average থেকে হিসাব করা হয়েছে`;
+
+  // AI-like insight
+  const underPerforming = videos.filter(v => v.views < avgViews * 0.5).length;
+  const overPerforming = videos.filter(v => v.views > avgViews * 1.5).length;
+  const insightText = `
+    <strong>📊 বিশ্লেষণ সারাংশ:</strong><br>
+    আপনার channel-এর গড় views প্রতি video ${fmt(avgViews)}। সাম্প্রতিক videos-এর মধ্যে <strong>${overPerforming}টি video</strong> গড়ের চেয়ে ৫০% বেশি views পেয়েছে, এবং <strong>${underPerforming}টি video</strong> গড়ের অর্ধেকেরও কম views পেয়েছে।
+    ${underPerforming > overPerforming ? '<br><br>⚠️ অনেক video কম চলছে — thumbnail, title এবং upload timing ঠিক করলে views বাড়তে পারে।' : '<br><br>✅ Channel ভালো perform করছে! নিয়মিত upload আর সেরা সময়ে post করুন।'}
+    <br><br>🎯 পরামর্শ: <strong>${DAYS_BN[bestDayIdx]}, ${bestHourLabel}</strong>-এ upload করুন — এই সময়ে আপনার audience সবচেয়ে বেশি active।
+  `;
+  document.getElementById('aiInsight').innerHTML = insightText;
+  document.getElementById('predictSection').style.display = 'block';
+}
+
+// Enter key support
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('channelInput').addEventListener('keydown', e => { if(e.key==='Enter') startAnalysis(); });
+  document.getElementById('apiKey').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('channelInput').focus(); });
+});
+</script>
+</body>
+</html>
